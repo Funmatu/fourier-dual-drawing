@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>フーリエ逆問題による同時描画 (最終完成版)</title>
+    <style>
+        body { margin: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; background-color: #121212; color: #e0e0e0; font-family: 'Segoe UI', 'Meiryo', sans-serif; }
+        .controls { padding: 10px; background: #1e1e1e; border-bottom: 1px solid #333; width: 100%; text-align: center; box-sizing: border-box; }
+        .controls span { margin: 0 5px; }
+        .controls input { width: 150px; padding: 8px; margin: 0 5px; border-radius: 4px; border: 1px solid #444; background: #2a2a2a; color: #eee; }
+        .controls button { padding: 8px 16px; border-radius: 4px; border: none; background: #007bff; color: white; cursor: pointer; }
+        .controls button:hover { background: #0056b3; }
+        canvas { display: block; background-color: #1e1e1e; }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <span>Target 1 (左下):</span><input type="text" id="text1" value="SUZUKI">
+        <span>Target 2 (右上):</span><input type="text" id="text2" value="TANAKA">
+        <button id="startButton">描画開始</button>
+    </div>
+    <canvas id="fourierCanvas"></canvas>
+
+    <script>
+    // --- 0. SVGフォントデータ ---
+    const SVG_FONT = { 'A':"M0 70L25 0L50 70H38L33 55H17L12 70H0ZM19 45H31L25 22L19 45Z",'B':"M0 0H28C42 0 50 8 50 20C50 32 42 40 28 40H12V70H0V0ZM12 30H26C34 30 40 26 40 20C40 14 34 10 26 10H12V30Z",'C':"M50 35C50 54 39 70 20 70H0V60H20C32 60 40 50 40 35C40 20 32 10 20 10H0V0H20C39 0 50 16 50 35Z",'D':"M0 0H25C41 0 50 14 50 35C50 56 41 70 25 70H0V0ZM12 10V60H25C35 60 40 50 40 35C40 20 35 10 25 10H12Z",'E':"M0 0H45V10H12V30H35V40H12V60H45V70H0V0Z",'F':"M0 0H45V10H12V30H35V40H12V70H0V0Z",'G':"M50 35C50 54 39 70 20 70H0V60H20C32 60 40 50 40 35V30H25V40H38V50C38 55 33 60 25 60H12V10H25C38 10 45 20 45 30H50V0H20C10 0 0 10 0 25V70H50V40H30V35C30 25 40 20 50 20V35Z",'H':"M0 0H12V30H38V0H50V70H38V40H12V70H0V0Z",'I':"M19 0H31V70H19V0Z",'J':"M50 0V35C50 54 39 70 20 70H0V60H20C32 60 40 50 40 35V0H50Z",'K':"M0 0H12V30L40 0H50L20 35L50 70H40L12 40V70H0V0Z",'L':"M0 0H12V60H40V70H0V0Z",'M':"M0 70V0H15L30 40L45 0H60V70H48V20L35 50L22 20V70H0Z",'N':"M0 70V0H15L40 45V0H52V70H37L12 25V70H0Z",'O':"M25 0C39 0 50 15 50 35C50 55 39 70 25 70C11 70 0 55 0 35C0 15 11 0 25 0ZM10 35C10 50 16 60 25 60C34 60 40 50 40 35C40 20 34 10 25 10C16 10 10 20 10 35Z",'P':"M0 0H28C42 0 50 8 50 20C50 32 42 40 28 40H12V70H0V0ZM12 30H26C34 30 40 26 40 20C40 14 34 10 26 10H12V30Z",'Q':"M25 0C39 0 50 15 50 35C50 55 39 70 25 70C11 70 0 55 0 35C0 15 11 0 25 0ZM10 35C10 50 16 60 25 60C34 60 40 50 40 35C40 20 34 10 25 10C16 10 10 20 10 35ZM30 50L50 70V60L35 45Z",'R':"M0 0H28C42 0 50 8 50 20C50 32 42 40 28 40H12V30H28L50 70H38L12 40V70H0V0Z",'S':"M50 15C50 5 42 0 30 0H5C-5 0 0 10 0 20C0 30 5 35 15 35H30C40 35 50 40 50 55C50 65 42 70 30 70H0V60H30C38 60 40 55 40 55C40 45 35 45 20 45H10C0 45 -5 40 0 30C5 20 10 15 25 15H40C45 15 50 12 50 5V15Z",'T':"M0 0H50V10H31V70H19V10H0V0Z",'U':"M0 0H12V35C12 55 18 60 25 60C32 60 38 55 38 35V0H50V35C50 60 39 70 25 70C11 70 0 60 0 35V0Z",'V':"M0 0L25 70L50 0H38L25 45L12 0H0Z",'W':"M0 0H12L25 50L38 0H50L62 50L75 0H87V70H75L62 20L50 70H37L25 20L12 70H0V0Z",'X':"M0 0L20 35L0 70H12L25 45L38 70H50L30 35L50 0H38L25 25L12 0H0Z",'Y':"M0 0L25 35L50 0H38L25 20L12 0H0ZM25 35V70H15V35H25Z",'Z':"M0 0H50V10L10 60H50V70H0V60L40 10H0V0Z",};
+
+    // --- 1. セットアップ ---
+    const canvas = document.getElementById('fourierCanvas');
+    const ctx = canvas.getContext('2d');
+    const startButton = document.getElementById('startButton');
+    let width = window.innerWidth;
+    let height = window.innerHeight - document.querySelector('.controls').offsetHeight;
+    canvas.width = width; canvas.height = height;
+    let animationFrameId;
+
+    // --- 2. クリーンなコアロジック ---
+    class Complex {
+        constructor(re, im) { this.re = re; this.im = im; }
+        add(c) { return new Complex(this.re + c.re, this.im + c.im); }
+        multiply(c) { return new Complex(this.re * c.re - this.im * c.im, this.re * c.im + this.im * c.re); }
+    }
+
+    function fft(x) {
+        const N = x.length;
+        if (N <= 1) { return x; }
+        const even = fft(x.filter((_, i) => i % 2 === 0));
+        const odd = fft(x.filter((_, i) => i % 2 !== 0));
+        const result = new Array(N);
+        for (let k = 0; k < N / 2; k++) {
+            const angle = -2 * Math.PI * k / N;
+            const term = new Complex(Math.cos(angle), Math.sin(angle)).multiply(odd[k]);
+            result[k] = even[k].add(term);
+            result[k + N / 2] = even[k].add(term.multiply(new Complex(-1, 0)));
+        }
+        return result;
+    }
+
+    function generatePointsForString(str, samplesPerChar) {
+        let allPoints = []; let currentX = 0; const charWidth = 60;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.style.position = 'absolute'; svg.style.width = '0'; svg.style.height = '0';
+        document.body.appendChild(svg);
+        const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        svg.appendChild(pathEl);
+        for (const char of str.toUpperCase()) {
+            if (SVG_FONT[char]) {
+                pathEl.setAttribute('d', SVG_FONT[char]);
+                const len = pathEl.getTotalLength();
+                if (len > 0) {
+                    for (let i = 0; i < samplesPerChar; i++) {
+                        const p = pathEl.getPointAtLength(i / samplesPerChar * len);
+                        allPoints.push({ x: p.x + currentX, y: p.y });
+                    }
+                }
+            }
+            currentX += charWidth;
+        }
+        document.body.removeChild(svg);
+        return allPoints;
+    }
+
+    function resample(points, numSamples) {
+        if (points.length < 2) { return points; }
+        const newPoints = [];
+        const interval = (points.length - 1) / (numSamples - 1);
+        for (let i = 0; i < numSamples; i++) {
+            const index = i * interval;
+            const floor = Math.floor(index);
+            const ceil = Math.ceil(index);
+            if (floor === ceil) {
+                newPoints.push(points[floor]);
+            } else {
+                const t = index - floor;
+                const p1 = points[floor];
+                const p2 = points[ceil];
+                newPoints.push({ x: p1.x * (1 - t) + p2.x * t, y: p1.y * (1 - t) + p2.y * t });
+            }
+        }
+        return newPoints;
+    }
+
+    class FourierController {
+        constructor(points) {
+            const numSamples = 1 << Math.ceil(Math.log2(points.length || 1));
+            const resampled = resample(points, numSamples);
+            const complexPoints = resampled.map(p => new Complex(p.x, p.y));
+            const fftResult = fft(complexPoints);
+            this.coeffs = fftResult.map((c, k) => ({
+                freq: k < numSamples / 2 ? k : k - numSamples,
+                amp: Math.sqrt(c.re * c.re + c.im * c.im) / numSamples,
+                phase: Math.atan2(c.im, c.re),
+            })).sort((a, b) => b.amp - a.amp);
+        }
+        calculateState(t) {
+            let x = 0, y = 0;
+            const epicycles = [];
+            for (const c of this.coeffs) {
+                const prevX = x, prevY = y;
+                const angle = c.freq * t + c.phase;
+                x += c.amp * Math.cos(angle);
+                y += c.amp * Math.sin(angle);
+                epicycles.push({ prevX, prevY, x, y, radius: c.amp });
+            }
+            return { x, y, epicycles };
+        }
+    }
+
+    function drawEpicycles(epicycles, anchor) {
+        ctx.save();
+        ctx.translate(anchor.x, anchor.y);
+        ctx.strokeStyle = anchor.color;
+        for (const e of epicycles) {
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.arc(e.prevX, e.prevY, e.radius, 0, 2 * Math.PI);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(e.prevX, e.prevY);
+            ctx.lineTo(e.x, e.y);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // --- 3. アニメーション実行 ---
+    function startAnimation(textS, textN) {
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+        }
+
+        const NUM_SAMPLES = 2048;
+        let pointsS_raw = generatePointsForString(textS, 100);
+        let pointsN_raw = generatePointsForString(textN, 100);
+        if (pointsS_raw.length === 0 || pointsN_raw.length === 0) {
+            return;
+        }
+
+        const centerAndScale = (points, s, offsetX, offsetY) => {
+            if (points.length === 0) { return []; }
+            let cx = 0, cy = 0;
+            points.forEach(p => { cx += p.x; cy += p.y; });
+            cx /= points.length;
+            cy /= points.length;
+            return points.map(p => ({ x: (p.x - cx) * s + offsetX, y: (p.y - cy) * s + offsetY }));
+        };
+        
+        // ★★★ 1. ターゲットの絶対座標を決定 (S=左下, N=右上) ★★★
+        const scale = Math.min(width, height) * 0.2 / 100;
+        const targetPointsS = centerAndScale(pointsS_raw, scale, width * 0.25, height * 0.75);
+        const targetPointsN = centerAndScale(pointsN_raw, scale, width * 0.75, height * 0.25);
+
+        const finalPointsS = resample(targetPointsS, NUM_SAMPLES);
+        const finalPointsN = resample(targetPointsN, NUM_SAMPLES);
+
+        // ★★★ 2. 新しい正しい逆問題を解く (A=(Sx,Ny), B=(Nx,Sy)) ★★★
+        const pointsA = [], pointsB = [];
+        for (let i = 0; i < NUM_SAMPLES; i++) {
+            pointsA.push({ x: finalPointsS[i].x, y: finalPointsN[i].y });
+            pointsB.push({ x: finalPointsN[i].x, y: finalPointsS[i].y });
+        }
+
+        const getCenter = (points) => {
+            if (points.length === 0) return {x:0, y:0};
+            let cx = 0, cy = 0;
+            points.forEach(p => { cx += p.x; cy += p.y; });
+            return { x: cx / points.length, y: cy / points.length };
+        };
+        const centerA = getCenter(pointsA);
+        const centerB = getCenter(pointsB);
+
+        const shapePointsA = pointsA.map(p => ({x: p.x - centerA.x, y: p.y - centerA.y}));
+        const shapePointsB = pointsB.map(p => ({x: p.x - centerB.x, y: p.y - centerB.y}));
+        
+        const controllerA = new FourierController(shapePointsA);
+        const controllerB = new FourierController(shapePointsB);
+
+        let traceS = [], traceN = [];
+        let time = 0;
+
+        function animate() {
+            time += (2 * Math.PI) / (20 * 60);
+            if (time >= 2 * Math.PI) {
+                time = 0;
+                traceS = [];
+                traceN = [];
+            }
+            ctx.clearRect(0, 0, width, height);
+
+            const stateA = controllerA.calculateState(time);
+            const stateB = controllerB.calculateState(time);
+
+            // ★★★ 3. エピサイクル群を画面の四隅に配置 (A=左上, B=右下) ★★★
+            const anchorA = { x: width * 0.25, y: height * 0.25 };
+            const anchorB = { x: width * 0.75, y: height * 0.75 };
+            drawEpicycles(stateA.epicycles, { x: anchorA.x, y: anchorA.y, color: "rgba(255, 204, 0, 0.6)" });
+            drawEpicycles(stateB.epicycles, { x: anchorB.x, y: anchorB.y, color: "rgba(0, 204, 255, 0.6)" });
+
+            const penA_computational_abs = { x: stateA.x + centerA.x, y: stateA.y + centerA.y };
+            const penB_computational_abs = { x: stateB.x + centerB.x, y: stateB.y + centerB.y };
+            
+            // ★★★ 4. 新しい正しい交点計算 (S=(Ax,By), N=(Bx,Ay)) ★★★
+            const pointS = { x: penA_computational_abs.x, y: penB_computational_abs.y };
+            const pointN = { x: penB_computational_abs.x, y: penA_computational_abs.y };
+            traceS.push(pointS);
+            traceN.push(pointN);
+            
+            // ★★★ 5. 正しい長方形を描画 ★★★
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+
+            ctx.beginPath();
+            ctx.moveTo(pointS.x, pointS.y); // S
+            ctx.lineTo(penA_computational_abs.x, penB_computational_abs.y); // Sの(x,y)は(Ax,By)なので、ここはAx,By
+            ctx.lineTo(penA_computational_abs.x, penA_computational_abs.y); // A
+            ctx.lineTo(penB_computational_abs.x, penA_computational_abs.y); // N
+            ctx.lineTo(penB_computational_abs.x, penB_computational_abs.y); // B
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.setLineDash([]);
+            
+            // 交点を描画
+            ctx.fillStyle = "#FFCC00";
+            ctx.beginPath(); ctx.arc(pointS.x, pointS.y, 4, 0, 2 * Math.PI); ctx.fill();
+            ctx.fillStyle = "#00CCFF";
+            ctx.beginPath(); ctx.arc(pointN.x, pointN.y, 4, 0, 2 * Math.PI); ctx.fill();
+            
+            // 軌跡を描画
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#FFF';
+            if (traceS.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(traceS[0].x, traceS[0].y);
+                for (let i = 1; i < traceS.length; i++) { ctx.lineTo(traceS[i].x, traceS[i].y); }
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(traceN[0].x, traceN[0].y);
+                for (let i = 1; i < traceN.length; i++) { ctx.lineTo(traceN[i].x, traceN[i].y); }
+                ctx.stroke();
+            }
+            animationFrameId = requestAnimationFrame(animate);
+        }
+        animate();
+    }
+
+    startButton.addEventListener('click', () => {
+        startAnimation(document.getElementById('text1').value, document.getElementById('text2').value);
+    });
+    window.addEventListener('resize', () => {
+        width = window.innerWidth;
+        height = window.innerHeight - document.querySelector('.controls').offsetHeight;
+        canvas.width = width;
+        canvas.height = height;
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+        }
+    });
+
+    startAnimation(document.getElementById('text1').value, document.getElementById('text2').value);
+    </script>
+</body>
+</html>
